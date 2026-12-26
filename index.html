@@ -273,6 +273,9 @@
   .ms-option:hover, .ms-option.is-active { background: #efeaff; color: var(--violet-deep); }
   .ms-option.is-selected { background: linear-gradient(135deg, #9b7dff, #6a45f0); color: #fff; }
   .ms-option .ms-hours { font-size: 10px; font-weight: 800; opacity: .85; white-space: nowrap; }
+  .ms-static { flex: 1; min-width: 0; display: flex; align-items: center; background: #fff8e6; border: 2px dashed #eccf8e; border-radius: 10px; padding: 8px 10px; font-weight: 700; font-size: 13px; color: #8a6d1a; }
+  .ms-static .ms-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .camp-dates { font-size: 12px; font-weight: 700; color: #a87400; white-space: nowrap; }
   .ms-empty { padding: 14px; text-align: center; color: #8a9492; font-weight: 700; font-size: 12px; }
   .plan-row-fields { display: flex; align-items: flex-end; gap: 6px; width: 100%; flex-wrap: wrap; }
   .plan-row-fields .fld { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 10px; font-weight: 800; text-transform: uppercase; color: #8a9492; letter-spacing: .3px; }
@@ -622,6 +625,10 @@
       <input type="time" id="modal-g-start" style="width:50%; margin:0;">
       <span>—</span>
       <input type="time" id="modal-g-end" style="width:50%; margin:0;">
+    </div>
+    <div id="modal-camp-date-field" style="display:none;">
+      <label>Дата начала каникул:</label>
+      <input type="text" data-datefmt inputmode="numeric" id="modal-g-camp-start" placeholder="дд.мм.гггг" autocomplete="off" onchange="onCampStartChange()">
     </div>
     <label>Тьютор:</label>
     <select id="modal-g-tutor"></select>
@@ -1009,7 +1016,7 @@ function snapToWeekday(d, wd){
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   if (wd === undefined || wd === null) return x;
   let guard = 0;
-  while (x.getDay() !== wd && guard++ < 14) x.setDate(x.getDate() + 1);
+  while (x.getDay() !== wd && guard++ < 14) x.setDate(x.getDate() - 1);
   return x;
 }
 function lessonDatesFrom(start, count, camp, wd){
@@ -1021,7 +1028,7 @@ function lessonDatesFrom(start, count, camp, wd){
   } else {
     const w = (wd === undefined || wd === null) ? cur.getDay() : wd;
     let guard = 0;
-    while (cur.getDay() !== w && guard++ < 14) cur.setDate(cur.getDate() + 1);
+    while (cur.getDay() !== w && guard++ < 14) cur.setDate(cur.getDate() - 1);
     for (let i = 0; i < n; i++){ out.push(new Date(cur)); cur.setDate(cur.getDate() + 7); }
   }
   return out;
@@ -1516,10 +1523,15 @@ function renderStudentProfile(id, animate) {
 function groupItemHtml(g, i) {
   const camp = isCamp(g.id);
   const border = camp ? '#e08a00' : (levelColors[g.level] || '#00c4b3');
+  let campDates = '';
+  if (camp){
+    const span = planSpan(groupPlanDates(g));
+    if (span) campDates = ' <span class="camp-dates">' + fmtRu(span.start) + '–' + fmtRu(span.end) + '</span>';
+  }
   return '<div class="item ' + (camp ? 'camp-item' : '') + '" data-key="group-' + g.id + '" style="--i:' + Math.min(i,10) + '">' +
     '<div class="item-header" style="border-left:4px solid ' + border + ';" onclick="openGroupProfile(' + g.id + ')">' +
       '<div class="item-name">' + (camp ? '🏖 ' : '') + esc(g.name) +
-        (camp ? ' <span class="tag-badge camp-badge">Каникулы</span>' : '') + ' ' + renderAutoTagsHtml(g,'group') + '</div>' +
+        (camp ? ' <span class="tag-badge camp-badge">Каникулы</span>' : '') + campDates + ' ' + renderAutoTagsHtml(g,'group') + '</div>' +
       '<div class="item-actions">' +
         '<button onclick="event.stopPropagation(); openGroupModal(' + g.id + ')">Ред.</button>' +
         '<button class="del-btn" onclick="event.stopPropagation(); deleteGroup(' + g.id + ')">Удалить</button>' +
@@ -1687,7 +1699,7 @@ function renderGroupProfile(id, animate) {
         '<div><span class="legend-mark plus">+</span> Есть <span class="lg-ic">✅</span></div><div><span class="legend-mark n">Н</span> Не был <span class="lg-ic">❌</span></div>' +
         '<div><span class="legend-mark b">Б</span> Болен <span class="lg-ic">🤒</span></div><div><span class="legend-mark o">О</span> Отпуск <span class="lg-ic">🌴</span></div>' +
         '<div><span class="legend-mark r">Р</span> Отработал <span class="lg-ic">🛠️</span></div></div>' +
-      '<div style="font-size:12px; color:#8a9492; font-weight:600; margin-top:8px;">Клик по клетке — выбор варианта, он сразу отображается в клетке таблички. Дата — только для «Отработал»: это день отработки (можно будущую), на него сразу ставится ещё одна отметка.</div>' +
+      '<div style="font-size:12px; color:#8a9492; font-weight:600; margin-top:8px;">Клик по клетке — выбор варианта, он сразу отображается в клетке таблички. Для «Отработал» укажите дату отработки (можно будущую) — на неё сразу ставится ещё одна отметка — и группу, где ребёнок отработал: группа записывается сразу при её выборе.</div>' +
     '</div>' +
     '<div class="profile-actions" style="margin-top:30px;">' +
       '<button class="add-btn" onclick="openGroupModal(' + g.id + ')">' + (camp ? 'Редактировать каникулы' : 'Редактировать группу') + '</button>' +
@@ -1711,14 +1723,22 @@ const MARK_LABELS = { '+':'Пришёл', 'Н':'Не был', 'Б':'Болел',
 const MARK_ICONS = { '+':'✅', 'Н':'❌', 'Б':'🤒', 'О':'🌴', 'Р':'🛠️' };
 function markLetter(v){ return String(v || '').split('|')[0].trim().toUpperCase(); }
 function markDate(v){ const p = String(v || '').split('|'); return p[1] ? p[1].trim() : ''; }
+function markGroup(v){ const p = String(v || '').split('|'); return p[2] ? p[2].trim() : ''; }
 function markLegendClass(m){ return m === '+' ? 'plus' : m === 'Н' ? 'n' : m === 'Б' ? 'b' : m === 'О' ? 'o' : 'r'; }
 function markEffectiveDate(raw){ const v = markLetter(raw); return v === 'Р' ? markDate(raw) : ''; }
 function markDateBadge(iso){ const p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0].slice(2) : iso; }
 function markTooltip(raw){
   const v = markLetter(raw); if (!v) return '';
   const d = markEffectiveDate(raw);
+  if (v === 'Р'){
+    let t = 'Отработал';
+    if (d) t += ' · отработка ' + fmtRu(parseLocalDate(d));
+    const mg = markGroup(raw);
+    if (mg){ const gr = allGroups.find(x => String(x.id) === String(mg)); if (gr) t += ' · группа «' + gr.name + '»'; }
+    return t;
+  }
   if (!d) return MARK_LABELS[v];
-  return v === 'Р' ? 'Отработал · отработка ' + fmtRu(parseLocalDate(d)) : MARK_LABELS[v] + ' · ' + fmtRu(parseLocalDate(d));
+  return MARK_LABELS[v] + ' · ' + fmtRu(parseLocalDate(d));
 }
 function pad2(n){ return String(n).padStart(2,'0'); }
 function parseRuDate(s){
@@ -1869,10 +1889,12 @@ function refreshAttCell(groupId, studentId, dateStr, rawOverride) {
   }
   input.classList.add('flash');
 }
-function setAttMark(groupId, studentId, dateStr, letter, date) {
+function setAttMark(groupId, studentId, dateStr, letter, date, makeupGroup) {
   const key = getAttKey(groupId, studentId);
   const marks = readAttMarks(groupId, studentId);
-  const val = letter ? (date ? letter + '|' + date : letter) : '';
+  const val = letter ? (date
+    ? letter + '|' + date + (makeupGroup ? '|' + makeupGroup : '')
+    : (makeupGroup ? letter + '||' + makeupGroup : letter)) : '';
   if (val) marks[dateStr] = val; else delete marks[dateStr];
   const ok = attSetRaw(key, JSON.stringify(marks)) || attSyncActive;
   refreshAttCell(groupId, studentId, dateStr, val);
@@ -1924,6 +1946,8 @@ function attPopEl(){
     '<div class="att-pop-date-row"><input type="text" id="att-pop-date-input" data-datefmt inputmode="numeric" placeholder="дд.мм.гггг" autocomplete="off">' +
     '<button type="button" class="att-pop-cal" id="att-pop-cal" title="Выбрать в календаре">📅</button></div>' +
     '<input type="date" id="att-pop-date-hidden" style="position:absolute; opacity:0; width:1px; height:1px; border:0; padding:0; pointer-events:none;">' +
+    '<div class="att-pop-extra" id="att-pop-group-row"><label>Группа, где отработал</label>' +
+    '<select id="att-pop-group-val"></select></div>' +
     '<div class="att-pop-extra" id="att-pop-extra"><label>На дату отработки поставить</label>' +
     '<select id="att-pop-extra-val"><option value="+">+ Пришёл</option><option value="Н">Н Не был</option><option value="Б">Б Болел</option><option value="О">О Отпуск</option></select></div>' +
     '<div class="att-pop-actions"><button type="button" class="mini-btn att-pop-save">Сохранить</button>' +
@@ -1936,6 +1960,12 @@ function attPopEl(){
   pop.querySelector('#att-pop-date-hidden').addEventListener('change', e => {
     const d = parseLocalDate(e.target.value);
     if (d) document.getElementById('att-pop-date-input').value = fmtRu(d);
+  });
+  pop.querySelector('#att-pop-group-val').addEventListener('change', e => {
+    const ctx = attPopCtx;
+    if (!ctx || ctx.letter !== 'Р' || !e.target.value) return;
+    const iso = parseRuDate(document.getElementById('att-pop-date-input').value) || markDate(ctx.rawMark) || '';
+    setAttMark(ctx.groupId, ctx.studentId, ctx.dateStr, 'Р', iso, e.target.value);
   });
   pop.addEventListener('click', e => {
     if (!attPopCtx) return;
@@ -1960,7 +1990,7 @@ function openAttPop(input, groupId, studentId, dateStr, showDate){
   if (attPopCtx && attPopCtx.input === input && pop.classList.contains('open')){ closeAttPop(); return; }
   const cur = readAttMarks(groupId, studentId)[dateStr] || '';
   const letter = markLetter(cur), d = markDate(cur);
-  attPopCtx = { groupId, studentId, dateStr, letter, origDate: d, input };
+  attPopCtx = { groupId, studentId, dateStr, letter, origDate: d, rawMark: cur, input };
   pop.querySelector('.att-pop-options').innerHTML = ALLOWED_MARKS.map(m =>
     '<button type="button" class="att-pop-opt' + (m === letter ? ' is-cur' : '') + '" data-m="' + m + '">' +
     '<span class="legend-mark ' + markLegendClass(m) + '">' + m + '</span>' + MARK_LABELS[m] +
@@ -1975,6 +2005,13 @@ function showAttDateRow(_letter, prefillIso){
   const d = prefillIso ? parseLocalDate(prefillIso) : null;
   document.getElementById('att-pop-date-input').value = d ? fmtRu(d) : '';
   document.getElementById('att-pop-date-hidden').value = prefillIso || '';
+  const gsel = document.getElementById('att-pop-group-val');
+  gsel.innerHTML = '<option value="">— Выберите группу —</option>' + allGroups.map(g =>
+    '<option value="' + g.id + '">' + esc(g.name) + (isCamp(g.id) ? ' 🏖' : '') + '</option>').join('');
+  const prevG = markGroup((attPopCtx && attPopCtx.rawMark) || '');
+  gsel.value = prevG;
+  if (gsel.value !== prevG) gsel.value = '';
+  pop.querySelector('#att-pop-group-row').style.display = 'block';
   pop.querySelector('.att-pop-extra').style.display = 'block';
   document.getElementById('att-pop-extra-val').value = '+';
   pop.querySelector('.att-pop-date').style.display = 'block';
@@ -2008,12 +2045,14 @@ function positionAttPop(input, pop){
 function commitAttPop(){
   const ctx = attPopCtx; if (!ctx) return;
   if (!ctx.letter) return;
-  let iso = '';
+  let iso = '', mkGroup = '';
   if (ctx.letter === 'Р'){
     iso = parseRuDate(document.getElementById('att-pop-date-input').value);
     if (iso === null){ toast('Некорректная дата — введите в формате дд.мм.гггг', 'warn', { duration: 3200 }); return; }
+    mkGroup = document.getElementById('att-pop-group-val').value;
+    if (!mkGroup){ toast('Укажите группу, где ребёнок отработал', 'warn', { duration: 3200 }); return; }
   }
-  setAttMark(ctx.groupId, ctx.studentId, ctx.dateStr, ctx.letter, iso);
+  setAttMark(ctx.groupId, ctx.studentId, ctx.dateStr, ctx.letter, iso, mkGroup);
   if (ctx.letter === 'Р' && iso && iso !== ctx.dateStr){
     const second = document.getElementById('att-pop-extra-val').value || '+';
     setAttMark(ctx.groupId, ctx.studentId, iso, second, '');
@@ -2119,10 +2158,70 @@ function pickModule(btn) {
   const num = row.querySelector('input[type="number"]'); if (num) num.focus();
 }
 
+/* ================= ПОИСК ГРУППЫ В КАРТОЧКЕ УЧЕНИКА ================= */
+function editGroupOptionsHtml(query, selectedId) {
+  const q = (query || '').toLowerCase().trim();
+  const list = allGroups.filter(g => {
+    if (!q) return true;
+    const hay = String(g.name) + ' ' + String(g.level) + ' ' + (g.day_of_week || '') + (isCamp(g.id) ? ' кибер каникулы ежедневно' : '');
+    return hay.toLowerCase().includes(q);
+  }).sort((a,b) => String(a.name).localeCompare(String(b.name), 'ru'));
+  const showNone = !q || 'без группы'.includes(q);
+  const opts = (showNone ? [{ id:'', name:'— Без группы —' }] : []).concat(list);
+  return opts.map((g,i) =>
+    '<button type="button" role="option" class="ms-option' + (i===0 ? ' is-active' : '') + (String(g.id) === String(selectedId || '') ? ' is-selected' : '') + '" data-id="' + g.id + '" onclick="pickEditGroup(this)">' +
+    '<span>' + esc(g.name) + (g.id && isCamp(g.id) ? ' 🏖' : '') + '</span>' +
+    (g.id ? '<span class="ms-hours">' + esc(timeRange(g)) + '</span>' : '') + '</button>').join('') ||
+    '<div class="ms-empty">Группа не найдена<br>по запросу «' + esc(query) + '»</div>';
+}
+function closeAllEditGroupCombos(){ document.querySelectorAll('#edit-group-combo.open').forEach(c => c.classList.remove('open')); }
+function toggleEditGroupCombo(btn) {
+  const combo = btn.closest('.ms-combo');
+  const wasOpen = combo.classList.contains('open');
+  closeAllEditGroupCombos();
+  if (wasOpen) return;
+  combo.classList.add('open');
+  const input = combo.querySelector('.ms-search');
+  input.value = '';
+  combo.querySelector('.ms-options').innerHTML = editGroupOptionsHtml('', document.getElementById('edit-group').value);
+  setTimeout(() => input.focus(), 40);
+}
+function filterEditGroupCombo(input) {
+  input.closest('.ms-combo').querySelector('.ms-options').innerHTML = editGroupOptionsHtml(input.value, document.getElementById('edit-group').value);
+}
+function editGroupComboKey(e, input) {
+  const combo = input.closest('.ms-combo');
+  const opts = Array.prototype.slice.call(combo.querySelectorAll('.ms-option'));
+  if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeAllEditGroupCombos(); combo.querySelector('.ms-control').focus(); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault(); if (!opts.length) return;
+    let idx = opts.findIndex(o => o.classList.contains('is-active'));
+    idx = idx < 0 ? 0 : (idx + (e.key==='ArrowDown'?1:-1) + opts.length) % opts.length;
+    opts.forEach(o => o.classList.remove('is-active'));
+    opts[idx].classList.add('is-active'); opts[idx].scrollIntoView({ block:'nearest' });
+    return;
+  }
+  if (e.key === 'Enter'){ e.preventDefault(); const a = combo.querySelector('.ms-option.is-active') || opts[0]; if (a) pickEditGroup(a); }
+}
+function pickEditGroup(btn) {
+  const combo = btn.closest('.ms-combo');
+  document.getElementById('edit-group').value = btn.dataset.id || '';
+  const ctrl = combo.querySelector('.ms-control'), label = ctrl.querySelector('.ms-label');
+  const g = btn.dataset.id ? allGroups.find(x => String(x.id) === String(btn.dataset.id)) : null;
+  if (g){ label.textContent = g.name + (isCamp(g.id) ? ' 🏖' : ''); ctrl.classList.remove('is-empty'); }
+  else { label.textContent = '— Без группы —'; ctrl.classList.add('is-empty'); }
+  closeAllEditGroupCombos();
+}
+
 /* ================= ПЛАН: АВТО-ПЕРИОД ================= */
 function renderModulePlanRow(moduleId, lessons, startDate) {
+  const campMod = modalIsCamp ? allModules.find(m => m.id === moduleId) : null;
+  const headHtml = modalIsCamp
+    ? '<span class="plan-index">1</span><div class="ms-static"><span class="ms-label">' +
+      (campMod ? '🛠 ' + esc(campMod.title) : '🛠 Модуль создастся автоматически') + '</span></div>'
+    : '<span class="plan-index">1</span>' + moduleComboHtml(moduleId);
   return '<div class="module-list-item" data-module-id="' + (moduleId || '') + '" data-start="' + (startDate || '') + '" data-end="">' +
-    '<div class="plan-row-head"><span class="plan-index">1</span>' + moduleComboHtml(moduleId) + '</div>' +
+    '<div class="plan-row-head">' + headHtml + '</div>' +
     '<div class="plan-row-fields">' +
       '<label class="fld fld-num"><span>Занятий</span>' +
         '<input type="number" min="1" max="' + MAX_LESSONS + '" value="' + (lessons || 1) + '" oninput="updatePlanRowLessons(this)" onchange="updatePlanRowLessons(this)"></label>' +
@@ -2159,6 +2258,7 @@ function recalcPlanChain(anchorIndex) {
     } else if (!camp) {
       start = snapToWeekday(start, wd);
     }
+    if (!camp && start > todayStart()) start = snapToWeekday(todayStart(), wd);
     const dates = lessonDatesFrom(start, lessons, camp, wd);
     const first = dates[0], last = dates[dates.length-1];
     dateEl.value = fmtRu(first);
@@ -2176,6 +2276,14 @@ function recalcPlanChain(anchorIndex) {
   });
   syncPlanFromDOM();
   updatePlanSummary();
+  if (modalIsCamp){
+    const cs = document.getElementById('modal-g-camp-start');
+    if (cs){
+      const r0 = planRows()[0];
+      const ru = (r0 && r0.dataset.start) ? isoToRu(r0.dataset.start) : '';
+      if (cs.value !== ru) cs.value = ru;
+    }
+  }
 }
 function updatePlanSummary() {
   const box = document.getElementById('plan-summary');
@@ -2199,7 +2307,7 @@ function addModulePlanRow() {
   renumberPlanRows();
   recalcPlanChain(anchor);
   const row = c.lastElementChild;
-  toggleModuleCombo(row.querySelector('.ms-control'));
+  if (!modalIsCamp) toggleModuleCombo(row.querySelector('.ms-control'));
   row.scrollIntoView({ block:'nearest', behavior:'smooth' });
 }
 function removePlanRow(btn) {
@@ -2225,19 +2333,42 @@ function updatePlanRowLessons(el) {
 function updatePlanRowDates(el) {
   const row = el.closest('.module-list-item');
   const picked = parseRuDate(el.value);
+  if (picked && picked > fmtDateInput(todayStart())){
+    el.value = isoToRu(fmtDateInput(todayStart()));
+    toast('Дата начала не может быть позже сегодняшней — установлена сегодняшняя', 'warn', { duration: 3800 });
+  }
   recalcPlanChain(planRows().indexOf(row));
   if (!modalIsCamp && picked && row.dataset.start && picked !== row.dataset.start) {
     toast('Дата начала перенесена на ближайший день занятий группы', 'info');
   }
 }
 function onGroupDayChange(){ recalcPlanChain(0); }
+function onCampStartChange(){
+  const el = document.getElementById('modal-g-camp-start');
+  const picked = parseRuDate(el.value);
+  if (!picked){ recalcPlanChain(0); return; }
+  if (picked > fmtDateInput(todayStart())){
+    const r0 = planRows()[0];
+    el.value = (r0 && r0.dataset.start) ? isoToRu(r0.dataset.start) : '';
+    toast('Дата начала каникул не может быть позже сегодняшней', 'warn', { duration: 3800 });
+    return;
+  }
+  if (!planRows().length){
+    const c = document.getElementById('modal-g-modules-plan');
+    c.insertAdjacentHTML('beforeend', renderModulePlanRow('', 1, ''));
+    renumberPlanRows();
+  }
+  const r0 = planRows()[0];
+  r0.querySelector('input[data-datefmt]').value = el.value;
+  recalcPlanChain(0);
+}
 function syncPlanFromDOM() {
   currentGroupModulesPlan = [];
   planRows().forEach(r => {
     const mId = parseInt(r.dataset.moduleId, 10);
     const lessons = parseInt(r.querySelector('input[type="number"]').value, 10);
-    if (mId && lessons > 0 && r.dataset.start) currentGroupModulesPlan.push({
-      moduleId: mId, lessons, startDate: r.dataset.start, endDate: r.dataset.end || ''
+    if (lessons > 0 && r.dataset.start && (mId || modalIsCamp)) currentGroupModulesPlan.push({
+      moduleId: mId || 0, lessons, startDate: r.dataset.start, endDate: r.dataset.end || ''
     });
   });
 }
@@ -2349,6 +2480,11 @@ function openGroupModal(id, isCampFlag) {
     '<div class="picker-empty" style="display:block;">Список учеников пуст<span>Добавьте учеников во вкладке «Ученики»</span></div>';
   renumberPlanRows();
   recalcPlanChain(0);
+  document.getElementById('modal-camp-date-field').style.display = modalIsCamp ? 'block' : 'none';
+  if (modalIsCamp){
+    const r0 = planRows()[0];
+    document.getElementById('modal-g-camp-start').value = (r0 && r0.dataset.start) ? isoToRu(r0.dataset.start) : '';
+  }
   filterModalStudents();
   openModalEl(document.getElementById('group-modal'));
 }
@@ -2370,7 +2506,13 @@ async function saveGroup(btn) {
   if (!name) return fail('Введите название');
   if (time_start && time_end && time_start >= time_end) return fail('Время окончания должно быть позже времени начала');
   recalcPlanChain(planRows().length);
-  if (planRows().length > 0 && currentGroupModulesPlan.length === 0)
+  const todayISO = fmtDateInput(todayStart());
+  const lateDate = modalIsCamp
+    ? (currentGroupModulesPlan.length && currentGroupModulesPlan[0].startDate > todayISO)
+    : currentGroupModulesPlan.some(p => p.startDate > todayISO);
+  if (lateDate)
+    return fail(modalIsCamp ? 'Дата начала каникул не может быть позже сегодняшней' : 'Дата начала не может быть позже сегодняшней');
+  if (!modalIsCamp && planRows().length > 0 && currentGroupModulesPlan.length === 0)
     return fail('Выберите модуль в плане (через поиск) или уберите пустую строку');
   if (modalIsCamp && currentGroupModulesPlan.length) {
     const first = parseLocalDate(currentGroupModulesPlan[0].startDate);
@@ -2378,6 +2520,17 @@ async function saveGroup(btn) {
   }
   await withBusy(btn, async () => {
     let groupId = idNum, result;
+    if (modalIsCamp && currentGroupModulesPlan.some(p => !p.moduleId)){
+      const daySpan = currentGroupModulesPlan.map(p => p.startDate ? fmtRu(parseLocalDate(p.startDate)) : '');
+      const period = daySpan[0] && daySpan[daySpan.length-1] ? ' (' + daySpan[0] + '–' + daySpan[daySpan.length-1] + ')' : '';
+      let modTitle = ('Каникулы «' + name + '»' + period).trim();
+      if (modTitle.length > 100) modTitle = modTitle.slice(0, 100);
+      const conn = db();
+      if (!conn) return fail('Нет связи с базой — не создать модуль каникул');
+      const created = await withTimeout(conn.from('modules').insert({ title: modTitle, hours: 0 }).select().single(), 12000);
+      if (created.error) return fail('Ошибка БД (модуль каникул): ' + created.error.message);
+      currentGroupModulesPlan = currentGroupModulesPlan.map(p => p.moduleId ? p : { ...p, moduleId: created.data.id });
+    }
     const payload = { name, level, day_of_week, time_start, time_end, tutor_id, module_id: null,
       modules_plan: currentGroupModulesPlan, is_camp: modalIsCamp };
     const send = data => idNum
@@ -2415,13 +2568,19 @@ function openEditModal(type, id) {
   if (type === 'student') {
     item = allStudents.find(x => x.id === id); if (!item) return;
     document.getElementById('edit-modal-title').textContent = 'Редактировать ученика';
-    const opts = allGroups.map(g => '<option value="' + g.id + '" ' + (g.id === item.group_id ? 'selected' : '') + '>' +
-      esc(g.name) + (isCamp(g.id) ? ' 🏖' : '') + (timeRange(g) ? ' · ' + timeRange(g) : '') + '</option>').join('');
+    const curG = item.group_id ? allGroups.find(g => g.id === item.group_id) : null;
     content.innerHTML =
       '<label>ФИО:</label><input type="text" id="edit-name" class="rus-only" placeholder="ФИО: Фамилия Имя Отчество" value="' + esc(item.full_name) + '" maxlength="100">' +
       '<label>Дата рождения:</label><input type="text" data-datefmt inputmode="numeric" placeholder="дд.мм.гггг" id="edit-birth" value="' + (item.birth_date ? isoToRu(String(item.birth_date).slice(0,10)) : '') + '" onchange="onEditBirthChange()">' +
       '<div id="edit-birth-hint" class="birth-hint">' + birthHintText(item.birth_date) + '</div>' +
-      '<label>Группа:</label><select id="edit-group"><option value="">Без группы</option>' + opts + '</select>' +
+      '<label>Группа (можно искать по названию):</label>' +
+      '<input type="hidden" id="edit-group" value="' + (item.group_id || '') + '">' +
+      '<div class="ms-combo" id="edit-group-combo">' +
+        '<button type="button" class="ms-control' + (curG ? '' : ' is-empty') + '" onclick="toggleEditGroupCombo(this)">' +
+          '<span class="ms-label">' + (curG ? esc(curG.name) + (isCamp(curG.id) ? ' 🏖' : '') : '— Без группы —') + '</span><span class="ms-caret">▾</span></button>' +
+        '<div class="ms-panel"><div class="ms-search-wrap">' + SEARCH_SVG +
+          '<input type="search" class="ms-search" autocomplete="off" maxlength="60" placeholder="Поиск группы по названию…" oninput="filterEditGroupCombo(this)" onkeydown="editGroupComboKey(event,this)">' +
+        '</div><div class="ms-options" role="listbox"></div></div></div>' +
       '<label>Статус:</label><select id="edit-active"><option value="true" ' + (item.active?'selected':'') + '>Активен</option>' +
       '<option value="false" ' + (!item.active?'selected':'') + '>Неактивен</option></select>';
   } else if (type === 'tutor') {
@@ -2637,6 +2796,7 @@ function bindGlobalUI() {
     b.appendChild(s); s.addEventListener('animationend', () => s.remove());
   }, true);
   document.addEventListener('click', e => { if (!(e.target.closest && e.target.closest('.ms-combo'))) closeAllModuleCombos(); });
+  document.addEventListener('click', e => { if (!(e.target.closest && e.target.closest('#edit-group-combo'))) closeAllEditGroupCombos(); });
   document.addEventListener('click', e => { if (!(e.target.closest && e.target.closest('#ss-combo'))) closeStudentSearchPanel(); });
   document.addEventListener('click', e => {
     if (!attPopCtx) return;
