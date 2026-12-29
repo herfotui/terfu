@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<script src="./xlsx.full.min.js"></script>
 <style>
   :root {
     --kiber-teal: #00c4b3; --teal-deep: #00857a; --teal-dark: #00655d; --mint: #7ef0e4;
@@ -534,6 +535,8 @@
         <input id="s-date" type="text" data-datefmt inputmode="numeric" placeholder="дд.мм.гггг" title="Дата зачисления" onchange="rejectFutureDate(this, 'Дата зачисления')">
         <select id="s-active"><option value="true">Активен</option><option value="false">Неактивен</option></select>
         <button class="add-btn" onclick="addStudent(this)">Добавить</button>
+<input type="file" id="import-students-file" accept=".xlsx,.xls" style="display:none;" onchange="importStudentsFromExcel(this)">
+<button class="add-btn" onclick="document.getElementById('import-students-file').click()">📤 Импорт из Excel</button>
       </div>
       <div class="search-box">
         <div class="ss-combo" id="ss-combo">
@@ -561,6 +564,8 @@
       <div class="section" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
         <button class="add-btn" onclick="openGroupModal()">+ Создать новую группу</button>
         <button class="btn-camp" onclick="openGroupModal(null, true)">🏖 Добавить кибер каникулы</button>
+<input type="file" id="import-groups-file" accept=".xlsx,.xls" style="display:none;" onchange="importGroupsFromExcel(this)">
+<button class="btn-camp" onclick="document.getElementById('import-groups-file').click()">📤 Импорт групп из Excel</button>
       </div>
       <div class="search-box">
         <input type="search" id="search-group" placeholder="Поиск: название, тьютор, день недели, время, каникулы…" oninput="renderGroups()" style="width:100%; margin:0;" maxlength="100">
@@ -580,6 +585,8 @@
       <div class="section">
         <input id="t-name" class="rus-only" placeholder="ФИО: Фамилия Имя Отчество" maxlength="100">
         <button class="add-btn" onclick="addTutor(this)">Добавить</button>
+<input type="file" id="import-tutors-file" accept=".xlsx,.xls" style="display:none;" onchange="importTutorsFromExcel(this)">
+<button class="add-btn" onclick="document.getElementById('import-tutors-file').click()">📤 Импорт из Excel</button>
       </div>
       <div class="search-box">
         <input type="search" id="search-tutor" placeholder="Умный поиск (ФИО, специализация...)" oninput="renderTutors()" style="width:100%; margin:0;" maxlength="100">
@@ -592,6 +599,8 @@
       <div class="section">
         <input id="m-title" placeholder="Название" maxlength="100">
         <button class="add-btn" onclick="addModule(this)">Добавить</button>
+<input type="file" id="import-modules-file" accept=".xlsx,.xls" style="display:none;" onchange="importModulesFromExcel(this)">
+<button class="add-btn" onclick="document.getElementById('import-modules-file').click()">📤 Импорт из Excel</button>
       </div>
       <div class="search-box">
         <input type="search" id="search-module" placeholder="Умный поиск (название...)" oninput="renderModules()" style="width:100%; margin:0;" maxlength="100">
@@ -2830,7 +2839,187 @@ function bindGlobalUI() {
 /* ================= ИНИЦИАЛИЗАЦИЯ ================= */
 bindRusOnly(document);
 document.getElementById('s-date').value = fmtRu(new Date());
+/* ================= ИМПОРТ ИЗ EXCEL ================= */
+function getCell(row, names) {
+  const keys = Object.keys(row);
+  for (const name of names) {
+    const found = keys.find(k => String(k).trim().toLowerCase() === String(name).trim().toLowerCase());
+    if (found) return row[found];
+  }
+  return '';
+}
+function excelDateToIso(v) {
+  if (typeof v === 'number') {
+    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+    return fmtDateInput(d);
+  }
+  return parseRuDate(String(v || '').trim());
+}
+function getCell(row, names) {
+  const keys = Object.keys(row);
+  for (const name of names) {
+    const found = keys.find(k => String(k).trim().toLowerCase() === String(name).trim().toLowerCase());
+    if (found) return row[found];
+  }
+  return '';
+}
+function excelDateToIso(v) {
+  if (typeof v === 'number') {
+    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+    return fmtDateInput(d);
+  }
+  return parseRuDate(String(v || '').trim());
+}
+async function readExcelRows(file) {
+  const data = await file.arrayBuffer();
+  const wb = XLSX.read(data, { type: 'array' });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  return XLSX.utils.sheet_to_json(ws, { defval: '' });
+}
+async function importStudentsFromExcel(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  input.value = '';
+  try {
+    const data = await file.arrayBuffer();
+    const wb = XLSX.read(data, { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+    if (!rows.length) return toast('Файл пустой', 'warn');
+
+    let ok = 0, fail = 0; const errors = [];
+    for (const [idx, row] of rows.entries()) {
+      const fullName = normalizeFio(String(getCell(row, ['ФИО','full_name','фио','имя ученика']) || '').trim());
+      const fe = fioError(fullName);
+      if (fe) { fail++; errors.push(`Строка ${idx+2}: ${fe}`); continue; }
+
+      const birthIso = excelDateToIso(getCell(row, ['Дата рождения','birth_date','др']));
+      const bchk = validBirth(birthIso);
+      if (!bchk.ok) { fail++; errors.push(`Строка ${idx+2}: ${bchk.msg}`); continue; }
+
+      const groupName = String(getCell(row, ['Группа','group','класс']) || '').trim();
+      let group_id = null;
+      if (groupName) {
+        const g = allGroups.find(x => String(x.name).trim().toLowerCase() === groupName.toLowerCase());
+        if (g) group_id = g.id;
+        else errors.push(`Строка ${idx+2}: группа «${groupName}» не найдена`);
+      }
+
+      const activeRaw = String(getCell(row, ['Статус','active','активность']) || 'Активен').trim().toLowerCase();
+      const active = !(activeRaw === 'неактивен' || activeRaw === 'false' || activeRaw === '0' || activeRaw === 'нет');
+
+      const enrRaw = getCell(row, ['Дата зачисления','enrolled_at','зачислен']);
+      const enrolled_at = enrRaw ? excelDateToIso(enrRaw) : null;
+
+      const { error } = await db().from('students').insert({ full_name: fullName, birth_date: birthIso, group_id, active, enrolled_at });
+      if (error) { fail++; errors.push(`Строка ${idx+2}: ${error.message}`); }
+      else ok++;
+    }
+    await loadAll();
+    toast(`Ученики: добавлено ${ok}, ошибок ${fail}`, fail ? 'warn' : 'success', { duration: 6000 });
+    if (errors.length) console.warn('Ошибки импорта учеников:\n' + errors.join('\n'));
+  } catch (e) { toast('Ошибка чтения файла: ' + e.message, 'error'); }
+}
+async function importGroupsFromExcel(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  input.value = '';
+  try {
+    const rows = await readExcelRows(file);
+    if (!rows.length) return toast('Файл пустой', 'warn');
+    let ok = 0, fail = 0; const errors = [];
+    for (const [idx, row] of rows.entries()) {
+      const name = String(getCell(row, ['Название','name']) || '').trim();
+      if (!name) { fail++; errors.push(`Строка ${idx+2}: пустое название`); continue; }
+      const level = parseInt(getCell(row, ['Уровень','level']) || 1, 10) || 1;
+      const isCampRow = String(getCell(row, ['Тип','type']) || '').trim().toLowerCase().includes('каникул');
+      const day_of_week = isCampRow ? 'Понедельник' : String(getCell(row, ['День недели','day_of_week']) || 'Понедельник').trim();
+      function excelTimeToHHMM(v) {
+  if (typeof v === 'number') {
+    const totalMin = Math.round(v * 24 * 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
+  }
+  return String(v || '').trim();
+}
+const time_start = excelTimeToHHMM(getCell(row, ['Время с','time_start'])) || '10:00';
+const time_end = excelTimeToHHMM(getCell(row, ['Время до','time_end'])) || '11:30';
+      const tutorName = String(getCell(row, ['Тьютор','tutor']) || '').trim();
+      let tutor_id = null;
+      if (tutorName) {
+        const t = allTutors.find(x => x.full_name.trim().toLowerCase() === tutorName.toLowerCase());
+        if (t) tutor_id = t.id; else errors.push(`Строка ${idx+2}: тьютор «${tutorName}» не найден`);
+      }
+      const plan = [];
+      const rawPlan = String(getCell(row, ['План','plan']) || '').trim();
+      if (rawPlan) {
+        rawPlan.split(';').map(s => s.trim()).filter(Boolean).forEach(part => {
+          const [mTitle, lessonsStr, startStr] = part.split(':').map(s => s.trim());
+          const mod = allModules.find(m => String(m.title).toLowerCase() === String(mTitle).toLowerCase());
+          const lessons = parseInt(lessonsStr, 10);
+          const startIso = parseRuDate(startStr || '');
+          if (!mod) { errors.push(`Строка ${idx+2}: модуль «${mTitle}» не найден`); return; }
+          if (!lessons || lessons < 1) { errors.push(`Строка ${idx+2}: некорректное кол-во занятий`); return; }
+          if (!startIso) { errors.push(`Строка ${idx+2}: некорректная дата в плане`); return; }
+          plan.push({ moduleId: mod.id, lessons, startDate: startIso, endDate: '' });
+        });
+      }
+      const { error } = await db().from('groups').insert({
+        name, level, day_of_week, time_start, time_end, tutor_id,
+        module_id: null, modules_plan: plan, is_camp: isCampRow
+      });
+      if (error) { fail++; errors.push(`Строка ${idx+2}: ${error.message}`); } else ok++;
+    }
+    await loadAll();
+    toast(`Группы: добавлено ${ok}, ошибок ${fail}`, fail ? 'warn' : 'success', { duration: 6000 });
+    if (errors.length) console.warn('Ошибки импорта групп:\n' + errors.join('\n'));
+  } catch (e) { toast('Ошибка чтения файла: ' + e.message, 'error'); }
+}
+async function importModulesFromExcel(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  input.value = '';
+  try {
+    const rows = await readExcelRows(file);
+    if (!rows.length) return toast('Файл пустой', 'warn');
+    let ok = 0, fail = 0; const errors = [];
+    for (const [idx, row] of rows.entries()) {
+      const title = String(getCell(row, ['Название','title']) || '').trim();
+      if (!title) { fail++; errors.push(`Строка ${idx+2}: пустое название`); continue; }
+      const hoursRaw = parseInt(getCell(row, ['Часы','hours']) || 0, 10);
+      const hours = isNaN(hoursRaw) ? 0 : Math.max(0, Math.min(999, hoursRaw));
+      const { error } = await db().from('modules').insert({ title, hours });
+      if (error) { fail++; errors.push(`Строка ${idx+2}: ${error.message}`); } else ok++;
+    }
+    await loadAll();
+    toast(`Модули: добавлено ${ok}, ошибок ${fail}`, fail ? 'warn' : 'success', { duration: 6000 });
+    if (errors.length) console.warn('Ошибки импорта модулей:\n' + errors.join('\n'));
+  } catch (e) { toast('Ошибка чтения файла: ' + e.message, 'error'); }
+}
+async function importTutorsFromExcel(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  input.value = '';
+  try {
+    const rows = await readExcelRows(file);
+    if (!rows.length) return toast('Файл пустой', 'warn');
+    let ok = 0, fail = 0; const errors = [];
+    for (const [idx, row] of rows.entries()) {
+      const fullName = normalizeFio(String(getCell(row, ['ФИО','full_name','фио']) || '').trim());
+      const fe = fioError(fullName);
+      if (fe) { fail++; errors.push(`Строка ${idx+2}: ${fe}`); continue; }
+      const specialization = String(getCell(row, ['Специализация','specialization']) || '').trim();
+      const { error } = await db().from('tutors').insert({ full_name: fullName, specialization });
+      if (error) { fail++; errors.push(`Строка ${idx+2}: ${error.message}`); } else ok++;
+    }
+    await loadAll();
+    toast(`Тьюторы: добавлено ${ok}, ошибок ${fail}`, fail ? 'warn' : 'success', { duration: 6000 });
+    if (errors.length) console.warn('Ошибки импорта тьюторов:\n' + errors.join('\n'));
+  } catch (e) { toast('Ошибка чтения файла: ' + e.message, 'error'); }
+}
 bindGlobalUI();
+
 (async () => {
   try {
     const { data } = await withTimeout(supabaseClient.auth.getSession(), 6000);
